@@ -150,7 +150,7 @@ class KnowledgeEngine:
         scored = []
         for sent in split_sentences(text):
             s = sent.strip()
-            if len(s) < 20 or s.upper().startswith(("DOCUMENT TYPE", "REPORT NO", "WORK ORDER NO")):
+            if len(s) < 15 or s.upper().startswith(("DOCUMENT TYPE", "REPORT NO", "WORK ORDER NO")):
                 continue
             st = set(_re.findall(r"[a-z0-9-]+", s.lower()))
             score = len(terms & st) + sum(2 for t in terms if "-" in t and t in s.lower())

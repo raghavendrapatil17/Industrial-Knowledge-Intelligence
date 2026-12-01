@@ -312,3 +312,21 @@ def test_shipped_example_pattern_file_is_valid(monkeypatch):
     assert ents.get("TK-101") == "equipment"
     assert ents.get("MOC-2025-014") == "document"
     assert ents.get("PLANT-B") == "location" or ents.get("Plant-B") == "location"
+
+
+def test_retrieval_works_on_a_tiny_corpus():
+    """BM25 IDF collapses with 1-2 documents; the fallback must still find the chunk."""
+    from backend.vectorstore import HybridIndex
+    idx = HybridIndex([{"chunk_id": "a::0", "doc_id": "a", "doc_type": "x",
+                        "text": "Equipment TK-101 leaked near the base.", "order": 0}])
+    hits = idx.search("What happened to TK-101?")
+    assert [h.chunk_id for h in hits] == ["a::0"]
+    assert idx.search("completely unrelated zzz") == []
+
+
+def test_offline_answer_keeps_short_factual_sentences():
+    from backend.llm import _offline
+    ctx = [{"doc_id": "wo.txt", "doc_type": "x",
+            "text": "Equipment TK-101 leaked. Inspector: A. Nair found corrosion at the base."}]
+    ans = _offline("What happened to TK-101?", ctx)
+    assert "TK-101 leaked" in ans and "[wo.txt]" in ans

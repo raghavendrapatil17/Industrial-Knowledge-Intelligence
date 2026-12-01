@@ -123,7 +123,7 @@ def _offline(question: str, contexts: list[dict]) -> str:
     for c in contexts:
         for sent in split_sentences(c["text"]):
             s = sent.strip()
-            if len(s) < 25:
+            if len(s) < 15:
                 continue
             terms = set(re.findall(r"[a-z0-9-]+", s.lower()))
             overlap = len(q_terms & terms)
@@ -154,7 +154,7 @@ def _offline(question: str, contexts: list[dict]) -> str:
         sent = re.sub(r"\s+", " ", sent).strip()
         # strip leading ALL-CAPS section labels e.g. "WORK PERFORMED: - Isolated…"
         sent = re.sub(r"^[A-Z][A-Z0-9 /&()-]{3,}:\s*-?\s*", "", sent).rstrip(".")
-        if len(sent) < 20:
+        if len(sent) < 12:
             continue
         lines.append(f"- {sent}. [{doc_id}]")
     srcs = sorted({d for d, _ in picked})
