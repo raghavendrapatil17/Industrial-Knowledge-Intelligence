@@ -47,7 +47,7 @@ Lessons are pre-computed analytic dashboards over the same linked corpus.
 | **Operations Overview** | Executive KPI landing: at-risk assets, compliance gaps, recurring patterns + **proactive alerts** | Plant-wide situational awareness |
 | **Asset 360** | Click any entity anywhere → full profile: linked docs, connected entities, health | Cross-functional knowledge discovery |
 | **Audit evidence export** | One-click downloadable **RCA report** + **compliance evidence pack** (HTML→PDF) | Straight from the brief: "evidence packages for audits" |
-| **Evaluation benchmark** | 12 expert questions scored live: **12 hand-written questions on the synthetic corpus; self-measured, see caveats below** | Quantified, not hand-waved |
+| **Evaluation benchmark** | 12 expert questions scored live: **12 hand-written questions on the synthetic corpus: 100% vs 92% for a keyword baseline (self-measured, see caveats)** | Quantified, not hand-waved |
 | **Grounded citation highlighting** | Click a citation → the source doc opens with the **exact supporting sentences highlighted** | Makes RAG trustworthiness undeniable |
 | **Voice query (field mode)** | Speak your question via the mic button (Web Speech API) | Hits the brief's "mobile for field technicians" |
 | **Smart follow-up suggestions** | Context-aware next questions after every answer | Guides discovery, smooths the demo |
@@ -62,15 +62,14 @@ Lessons are pre-computed analytic dashboards over the same linked corpus.
 
 | Metric | This system | Keyword-search baseline |
 |---|---|---|
-| Retrieval hit-rate | **100%** | 67% |
-| Answer coverage | **92%** | — |
-| Median time-to-answer | **~10 ms** | (vs the brief's "35% of time" = hours of manual search) |
+| Retrieval hit-rate (expected document in top-6 retrieved) | **100%** | 92% (top-6 documents) |
+| Answer coverage | **92%** | n/a |
+| Median time-to-answer | **~14 ms** | <1 ms (a plain scan is faster; the gain is quality, not speed) |
 
-> **Caveats.** The 12 questions were written by the authors against their own synthetic corpus.
-> A "hit" counts if the expected document appears anywhere in the system's citations (which
-> include graph-added documents), while the keyword baseline gets only its single top document,
-> so the comparison favours this system. Treat the numbers as a regression check, not as
-> evidence of performance on real plant documents. The sensor feed is simulated.
+> **Caveats.** The 12 questions were written by the authors against their own synthetic corpus,
+> so this is a regression check, not evidence of performance on real plant documents. Both systems
+> get the same top-6 budget, and graph-expanded documents are excluded from the headline number
+> (they are reported separately as `hit_rate_with_graph_expansion`). The sensor feed is simulated.
 
 ### Agent skill
 
@@ -142,7 +141,7 @@ a safety procedure, a permit, an incident report, and a shift log. Ask about it 
 | Backend / API | Python 3.13, FastAPI, Uvicorn |
 | Doc parsing | `pypdf`, section-aware chunker |
 | Retrieval | `rank-bm25` (+ optional `sentence-transformers`) |
-| Entity extraction | regex NER (+ optional Claude tool-use) |
+| Entity extraction | regex NER (extendable via `entity_patterns.json`) |
 | Knowledge graph | `networkx` |
 | Answer generation | Anthropic Claude / OpenAI (+ offline extractive fallback) |
 | Frontend | Vanilla HTML/CSS/JS, custom canvas force-directed graph |

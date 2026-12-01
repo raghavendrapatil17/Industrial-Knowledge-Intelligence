@@ -1,6 +1,6 @@
 ---
 name: industrial-knowledge-intelligence
-description: Answer engineering questions about an industrial plant from its own documents (work orders, near-miss and inspection reports, permits, safety procedures, regulations, spreadsheets, emails). Builds a knowledge graph offline, returns cited evidence, equipment root-cause/health reports, a regulatory evidence-gap check and recurring-failure patterns. No API key or network needed.
+description: Answers engineering questions about an industrial plant from its own documents (work orders, near-miss and inspection reports, permits, procedures, regulations, spreadsheets, emails) with cited evidence. Use when the user asks about equipment history, root cause, failure patterns or regulatory evidence gaps, e.g. "why does PUMP-204 keep failing?" or "what do our records say about OISD-STD-105?".
 ---
 
 # Industrial Knowledge Intelligence
@@ -48,6 +48,24 @@ With the user's files: `python scripts/iki_cli.py --docs /path/to/documents ask 
    them as real plant readings.
 7. `compliance` marks a requirement "Covered" if matching wording exists anywhere in the
    documents. It is a screening aid, not a compliance audit.
+
+## Example
+
+> User: "Why is PUMP-204 bearing vibration rising?"
+
+1. `python scripts/iki_cli.py ask "Why is PUMP-204 bearing vibration rising?"`
+2. The output cites the work order, inspection report and vibration log that mention it.
+3. Reply with a short synthesis, citing each claim, e.g. "NDE bearing vibration rose to
+   6.9 mm/s against a 7.1 alarm [insp-INS-2024-0210.txt] and was raised for repair
+   [WO-2024-1187.txt]."
+
+## Your own plant's tag formats
+
+Built-in patterns cover tags such as `PUMP-204`, `WO-2024-1187`, `OISD-STD-105`. For other
+naming, put an `entity_patterns.json` in the document folder (see
+`references/entity_patterns.example.json`): a list of `{"type": ..., "pattern": <regex>}`
+with type one of `equipment, personnel, regulatory, location, material, document`.
+The index rebuilds automatically when this file changes.
 
 ## Supported documents
 

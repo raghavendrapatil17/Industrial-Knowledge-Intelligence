@@ -21,7 +21,7 @@ from . import config
 from .vectorstore import HybridIndex
 from .graph import load_graph, build_graph, save_graph, subgraph_json, neighbors_of
 from .entities import extract_entities
-from .ingestion import detect_doc_type, _split_sections
+from .ingestion import detect_doc_type, _split_sections, split_sentences
 from . import llm
 
 log = logging.getLogger("iki.engine")
@@ -148,7 +148,7 @@ class KnowledgeEngine:
         terms = set(t for t in _re.findall(r"[a-z0-9-]+", (question + " " + answer).lower())
                     if len(t) > 2 and t not in KnowledgeEngine._STOP)
         scored = []
-        for sent in _re.split(r"(?<=[.!?])\s+|\n+", text):
+        for sent in split_sentences(text):
             s = sent.strip()
             if len(s) < 20 or s.upper().startswith(("DOCUMENT TYPE", "REPORT NO", "WORK ORDER NO")):
                 continue

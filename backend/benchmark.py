@@ -31,46 +31,53 @@ BENCHMARK = [
 ]
 
 
-def _keyword_baseline(engine, question: str) -> tuple[str | None, int]:
-    """Naive baseline: substring keyword scan across raw documents (what search does today)."""
+def _keyword_baseline(engine, question: str, k: int = 6) -> tuple[list[str], float]:
+    """Naive baseline: substring keyword scan across raw documents (what search does today).
+    Returns the top-k documents, the same budget the retrieval system gets."""
     t0 = time.perf_counter()
     terms = [w for w in re.findall(r"[a-z0-9-]+", question.lower()) if len(w) > 3]
-    best, best_score = None, 0
+    scored = []
     for did in engine.all_docs():
         text = engine.full_text(did).lower()
         score = sum(text.count(t) for t in terms)
-        if score > best_score:
-            best, best_score = did, score
-    return best, round((time.perf_counter() - t0) * 1000, 2)  # keep sub-ms precision
+        if score > 0:
+            scored.append((score, did))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [d for _, d in scored[:k]], round((time.perf_counter() - t0) * 1000, 2)
 
 
 def run(engine) -> dict:
     rows = []
     sys_times, base_times = [], []
-    sys_hits = base_hits = coverage_hits = 0
+    sys_hits = base_hits = coverage_hits = graph_hits = 0
 
     for q, expected, key in BENCHMARK:
         t0 = time.perf_counter()
         res = engine.ask(q)
         dt = int((time.perf_counter() - t0) * 1000)
         sys_times.append(dt)
-        cited = [c["doc_id"] for c in res["citations"]]
+        # fair metric: only documents found by RETRIEVAL count (graph-added docs are
+        # reported separately), and the baseline gets the same top-k document budget.
+        cited = [c["doc_id"] for c in res["citations"] if c.get("via") != "graph"]
+        cited_all = [c["doc_id"] for c in res["citations"]]
         hit = expected in cited
+        graph_hit = expected in cited_all
         # word-boundary coverage so "21" doesn't match "2021"/"PTW-2024-0210"
         cover = re.search(r"(?<![\w-])" + re.escape(key.lower()) + r"(?![\w-])",
                           res["answer"].lower()) is not None
         sys_hits += hit
+        graph_hits += graph_hit
         coverage_hits += cover
 
-        base_doc, base_dt = _keyword_baseline(engine, q)
+        base_docs, base_dt = _keyword_baseline(engine, q)
         base_times.append(base_dt)
-        base_hit = base_doc == expected
+        base_hit = expected in base_docs
         base_hits += base_hit
 
         rows.append({
             "question": q, "expected": expected,
             "retrieved": cited[:3], "hit": hit, "coverage": cover,
-            "time_ms": dt, "baseline_doc": base_doc, "baseline_hit": base_hit,
+            "time_ms": dt, "baseline_docs": base_docs, "baseline_hit": base_hit,
         })
 
     n = len(BENCHMARK)
@@ -78,6 +85,7 @@ def run(engine) -> dict:
         "summary": {
             "questions": n,
             "retrieval_hit_rate": round(100 * sys_hits / n),
+            "hit_rate_with_graph_expansion": round(100 * graph_hits / n),
             "answer_coverage": round(100 * coverage_hits / n),
             "baseline_hit_rate": round(100 * base_hits / n),
             "median_time_ms": int(median(sys_times)),

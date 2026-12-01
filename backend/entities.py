@@ -51,6 +51,50 @@ _PATTERNS: list[tuple[str, re.Pattern]] = [
 _TYPE_PRIORITY = ["regulatory", "document", "material", "location", "personnel", "equipment"]
 
 
+PATTERNS_FILENAME = "entity_patterns.json"
+_custom_cache: dict = {"key": None, "patterns": []}
+
+
+def patterns_file():
+    """User pattern file: $IKI_ENTITY_PATTERNS, else <document folder>/entity_patterns.json."""
+    import os
+    from pathlib import Path
+    from . import config
+    env = os.getenv("IKI_ENTITY_PATTERNS")
+    return Path(env) if env else config.DATA_DIR / PATTERNS_FILENAME
+
+
+def _load_custom_patterns() -> list[tuple[str, re.Pattern]]:
+    """Extra patterns so the extractor fits another plant's naming, e.g.
+    [{"type": "equipment", "pattern": "\\\\bTK-\\\\d{3}\\\\b"}]. Invalid entries are skipped."""
+    import json
+    path = patterns_file()
+    try:
+        key = (str(path), path.stat().st_mtime_ns)
+    except OSError:
+        return []
+    if _custom_cache["key"] == key:
+        return _custom_cache["patterns"]
+    out: list[tuple[str, re.Pattern]] = []
+    try:
+        for item in json.loads(path.read_text(encoding="utf-8")):
+            etype, raw = item.get("type"), item.get("pattern")
+            if etype in _TYPE_PRIORITY and isinstance(raw, str):
+                try:
+                    out.append((etype, re.compile(raw)))
+                except re.error:
+                    continue
+    except (ValueError, AttributeError):
+        out = []
+    _custom_cache.update(key=key, patterns=out)
+    return out
+
+
+def _all_patterns() -> list[tuple[str, re.Pattern]]:
+    # custom patterns first so a plant's own tag formats win over the built-in ones
+    return _load_custom_patterns() + _PATTERNS
+
+
 @dataclass(frozen=True)
 class ExtractedEntity:
     id: str
@@ -71,7 +115,7 @@ def extract_entities(text: str) -> list[ExtractedEntity]:
     found: dict[str, ExtractedEntity] = {}
     claimed_spans: list[tuple[int, int]] = []
 
-    for etype, pat in _PATTERNS:
+    for etype, pat in _all_patterns():
         for m in pat.finditer(text):
             span = (m.start(), m.end())
             # skip if overlaps something already claimed by a higher-priority pattern

@@ -20,6 +20,8 @@ def main() -> None:
         (ROOT / "LICENSE", "LICENSE"),
         (ROOT / "requirements-skill.txt", "requirements-skill.txt"),
         (ROOT / "scripts" / "iki_cli.py", "scripts/iki_cli.py"),
+        (ROOT / "skill" / "references" / "entity_patterns.example.json",
+         "references/entity_patterns.example.json"),
     ]
     files += [(ROOT / "backend" / f"{m}.py", f"backend/{m}.py") for m in BACKEND]
     files += [(p, f"data/documents/{p.name}")

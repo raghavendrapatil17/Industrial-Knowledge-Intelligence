@@ -30,7 +30,8 @@ ROOT = Path(__file__).resolve().parent.parent
 def _fingerprint(folder: Path, supported: set[str]) -> str:
     h = hashlib.sha256()
     for p in sorted(folder.iterdir()):
-        if p.is_file() and p.suffix.lower() in supported:
+        # the custom entity-pattern file also changes what the index contains
+        if p.is_file() and (p.suffix.lower() in supported or p.name == "entity_patterns.json"):
             st = p.stat()
             h.update(f"{p.name}:{st.st_size}:{int(st.st_mtime)}".encode())
     return h.hexdigest()
@@ -90,6 +91,17 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("lessons")
     sub.add_parser("docs")
     args = ap.parse_args(argv)
+
+    missing = []
+    for mod, pkg in (("rank_bm25", "rank-bm25"), ("networkx", "networkx"), ("numpy", "numpy")):
+        try:
+            __import__(mod)
+        except ImportError:
+            missing.append(pkg)
+    if missing:
+        print(json.dumps({"error": "missing dependencies: " + ", ".join(missing),
+                          "fix": "pip install -r requirements-skill.txt"}), file=sys.stderr)
+        return 2
 
     # Skill mode: never call an external LLM (the calling agent writes the final answer),
     # and keep the index outside the document folder.

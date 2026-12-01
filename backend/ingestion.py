@@ -183,6 +183,40 @@ def detect_doc_type(text: str, filename: str) -> str:
     return "Document"
 
 
+_SENT_SPLIT = re.compile(r"(?:(?<=[.!?])(?<!\b[A-Z]\.)(?<!\be\.g\.)(?<!\bi\.e\.)\s+)|\n+")
+
+
+def split_sentences(text: str) -> list[str]:
+    """Split into sentences without breaking on initials ("A. Nair") or e.g./i.e."""
+    return [s for s in _SENT_SPLIT.split(text) if s and s.strip()]
+
+
+def _split_long_block(block: str) -> list[str]:
+    """Split an over-long block on line boundaries; hard-split only a single huge line."""
+    limit = config.CHUNK_MAX_CHARS
+    lines = block.split("\n")
+    header = [l for l in lines[:3] if l.startswith(("SHEET:", "COLUMNS:"))]
+    head = "\n".join(header)
+    out: list[str] = []
+    buf = ""
+    for line in lines:
+        candidate = f"{buf}\n{line}" if buf else line
+        if len(candidate) <= limit:
+            buf = candidate
+            continue
+        if buf:
+            out.append(buf)
+        # continuation chunks repeat the column header so rows stay interpretable
+        prefix = (head + "\n") if head and line not in header else ""
+        buf = prefix + line
+        while len(buf) > limit:   # one enormous line: hard-split with overlap
+            out.append(buf[:limit])
+            buf = buf[limit - config.CHUNK_OVERLAP_CHARS:]
+    if buf:
+        out.append(buf)
+    return out
+
+
 def _split_sections(text: str) -> list[str]:
     """Split on blank lines / numbered sections, then pack into size-bounded chunks."""
     paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
@@ -194,10 +228,10 @@ def _split_sections(text: str) -> list[str]:
         else:
             if buf:
                 chunks.append(buf)
-            # if a single paragraph is huge, hard-split it
+            # if a single paragraph is huge, split it on line boundaries (keeps each
+            # spreadsheet/CSV row intact) and repeat the column header on every chunk
             if len(p) > config.CHUNK_MAX_CHARS:
-                for i in range(0, len(p), config.CHUNK_MAX_CHARS - config.CHUNK_OVERLAP_CHARS):
-                    chunks.append(p[i:i + config.CHUNK_MAX_CHARS])
+                chunks.extend(_split_long_block(p))
                 buf = ""
             else:
                 buf = p

@@ -245,9 +245,15 @@ def compliance_report(engine) -> dict:
     covered = gaps = 0
     for req in _REQUIREMENTS:
         cites = []
+        regulation_only = []
         for did, text in corpus.items():
             if any(re.search(p, text, re.I) for p in req["evidence"]):
-                cites.append(did)
+                # the regulation text itself restating a requirement is not evidence
+                # that the plant complies, so it is tracked separately
+                if engine.doc_type(did).startswith("Regulatory"):
+                    regulation_only.append(did)
+                else:
+                    cites.append(did)
         status = "Covered" if cites else "Gap"
         if status == "Covered":
             covered += 1
@@ -257,6 +263,8 @@ def compliance_report(engine) -> dict:
             "id": req["id"], "regulation": req["regulation"], "area": req["area"],
             "requirement": req["requirement"], "status": status,
             "evidence": cites[:4],
+            "note": ("Only the regulation text mentions this; no operating evidence found."
+                     if not cites and regulation_only else None),
         })
     total = len(results)
     return {
