@@ -3,8 +3,8 @@ Entity extraction for industrial documents.
 
 Strategy: deterministic, high-precision regex patterns tuned to industrial document
 conventions (equipment tags, permit/work-order IDs, regulatory references, personnel,
-locations, materials). This is fast, offline, and demo-reproducible. An optional LLM
-pass can augment recall (see llm.extract_entities) but is NOT required.
+locations, materials). This is fast, offline, and demo-reproducible. Extra plant-specific tag
+formats can be added with an entity_patterns.json file (see _load_custom_patterns).
 
 Entity types: equipment | personnel | regulatory | location | material | document
 """

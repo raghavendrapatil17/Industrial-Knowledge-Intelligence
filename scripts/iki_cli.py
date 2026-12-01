@@ -27,6 +27,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def _cache_root() -> Path:
+    """Per-user cache directory for built indexes."""
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "industrial-knowledge-intelligence"
+
+
 def _fingerprint(folder: Path, supported: set[str]) -> str:
     h = hashlib.sha256()
     for p in sorted(folder.iterdir()):
@@ -81,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--docs", help="folder of documents (default: bundled sample documents)")
-    ap.add_argument("--storage", help="where to keep the built index (default: <skill>/storage)")
+    ap.add_argument("--storage", help="where to keep the built index (default: a per-user cache folder)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("index")
     a = sub.add_parser("ask"); a.add_argument("question"); a.add_argument("--top-k", type=int, default=6)
@@ -103,18 +109,19 @@ def main(argv: list[str] | None = None) -> int:
                           "fix": "pip install -r requirements-skill.txt"}), file=sys.stderr)
         return 2
 
-    # Skill mode: never call an external LLM (the calling agent writes the final answer),
-    # and keep the index outside the document folder.
-    os.environ["LLM_PROVIDER"] = "offline"
-    if args.docs:
-        os.environ["IKI_DATA_DIR"] = str(Path(args.docs).resolve())
+    # Skill mode: the calling agent writes the final answer, so no hosted LLM is ever used,
+    # and the index lives in a per-user cache (the skill folder may be read-only).
+    docs_dir = Path(args.docs).resolve() if args.docs else ROOT / "data" / "documents"
+    os.environ["IKI_DATA_DIR"] = str(docs_dir)
     if args.storage:
         os.environ["IKI_STORAGE_DIR"] = str(Path(args.storage).resolve())
-    elif args.docs:
-        # don't mix a user's index with the bundled one
-        tag = hashlib.sha256(str(Path(args.docs).resolve()).encode()).hexdigest()[:10]
-        os.environ["IKI_STORAGE_DIR"] = str(ROOT / "storage" / tag)
+    else:
+        # one cache folder per document folder, so indexes never mix
+        tag = hashlib.sha256(str(docs_dir).encode()).hexdigest()[:10]
+        os.environ["IKI_STORAGE_DIR"] = str(_cache_root() / tag)
     sys.path.insert(0, str(ROOT))
+    from backend import llm
+    llm._providers = None            # hard-disable any hosted provider (dev checkouts)
 
     info = _ensure_index(force=(args.cmd == "index"))
     if args.cmd == "index":

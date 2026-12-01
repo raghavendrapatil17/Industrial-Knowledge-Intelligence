@@ -186,9 +186,31 @@ def detect_doc_type(text: str, filename: str) -> str:
 _SENT_SPLIT = re.compile(r"(?:(?<=[.!?])(?<!\b[A-Z]\.)(?<!\be\.g\.)(?<!\bi\.e\.)\s+)|\n+")
 
 
+_NEW_ITEM = re.compile(r"^(?:[-*•]\s|\d+[.)]\s|[A-Z][A-Za-z0-9 /&()'-]{1,40}:(?:\s|$))")
+
+
+def unwrap_lines(text: str) -> str:
+    """Re-join hard-wrapped lines (typical of PDFs and plain-text reports) so one sentence
+    is not cut in two. A line break is kept when the previous line is finished (ends with
+    . ! ? : ;), is a table row ("a | b"), or the next line starts a new item (bullet,
+    number, "LABEL: value") or is blank."""
+    out: list[str] = []
+    for line in text.split("\n"):
+        cur = line.strip()
+        prev = out[-1] if out else ""
+        if (prev and cur and not prev.endswith((".", "!", "?", ":", ";"))
+                and "|" not in prev and "|" not in cur and not _NEW_ITEM.match(cur)):
+            # a line ending in "/" or "-" was split inside a compound word: no space
+            out[-1] = f"{prev}{cur}" if prev.endswith(("/", "-")) else f"{prev} {cur}"
+        else:
+            out.append(cur)
+    return "\n".join(out)
+
+
 def split_sentences(text: str) -> list[str]:
-    """Split into sentences without breaking on initials ("A. Nair") or e.g./i.e."""
-    return [s for s in _SENT_SPLIT.split(text) if s and s.strip()]
+    """Split into sentences without breaking on initials ("A. Nair") or e.g./i.e.,
+    and without cutting hard-wrapped lines in half."""
+    return [s for s in _SENT_SPLIT.split(unwrap_lines(text)) if s and s.strip()]
 
 
 def _split_long_block(block: str) -> list[str]:

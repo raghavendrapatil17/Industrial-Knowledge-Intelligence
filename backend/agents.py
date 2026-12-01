@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
-from . import llm, config
+from . import llm
 
 
 # --------------------------------------------------------------------------- #
@@ -175,7 +175,7 @@ def maintenance_rca(engine, equipment_id: str) -> dict:
 def _rca_narrative(engine, eqp, events, root_causes, recurring, peak_vib) -> str:
     if not events:
         return f"No maintenance, inspection, or incident history found for {eqp} in the corpus."
-    if config.llm_available():
+    if llm.available():
         ctx = [{"doc_id": e["doc_id"], "doc_type": e["doc_type"],
                 "text": engine.full_text(e["doc_id"])} for e in events]
         q = (f"Perform a Root Cause Analysis for {eqp}. Using ONLY the maintenance, inspection, "

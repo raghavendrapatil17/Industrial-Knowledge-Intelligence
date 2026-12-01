@@ -330,3 +330,48 @@ def test_offline_answer_keeps_short_factual_sentences():
             "text": "Equipment TK-101 leaked. Inspector: A. Nair found corrosion at the base."}]
     ans = _offline("What happened to TK-101?", ctx)
     assert "TK-101 leaked" in ans and "[wo.txt]" in ans
+
+
+# ---------- skill hardening ----------
+def test_wrapped_lines_are_rejoined_but_structure_is_kept():
+    from backend.ingestion import split_sentences
+    out = split_sentences(
+        "Reliability flag raised: recurring seal/\nbearing distress on PUMP-204 indicates a systemic\n"
+        "issue upstream of Boiler B-301.\n- Item one\n- Item two\n"
+        "Date: 2024-01-01 | Equipment: P-1\nDate: 2024-01-02 | Equipment: P-2")
+    assert out[0] == ("Reliability flag raised: recurring seal/bearing distress on PUMP-204 "
+                      "indicates a systemic issue upstream of Boiler B-301.")
+    assert out[1:3] == ["- Item one", "- Item two"]
+    assert len(out) == 5        # table rows stay separate
+
+
+def test_offline_answer_has_no_double_bullets():
+    from backend.llm import _offline
+    ctx = [{"doc_id": "p.txt", "doc_type": "x", "text": "- No active seal leak on PUMP-204 today."}]
+    assert "- - " not in _offline("seal leak on PUMP-204?", ctx)
+
+
+def test_skill_zip_is_offline_only(tmp_path):
+    import zipfile, importlib.util
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("package_skill", root / "scripts" / "package_skill.py")
+    pkg = importlib.util.module_from_spec(spec); spec.loader.exec_module(pkg)
+    pkg.OUT = tmp_path / "skill.zip"
+    pkg.main()
+    with zipfile.ZipFile(pkg.OUT) as z:
+        names = z.namelist()
+        assert "SKILL.md" in names and "LICENSE" in names
+        assert "backend/llm_providers.py" not in names and "backend/dense.py" not in names
+        blob = " ".join(z.read(n).decode("utf-8", "ignore").lower() for n in names if n.endswith(".py"))
+    for word in ("anthropic", "openai", "api_key", "sentence_transformers", "urllib", "socket"):
+        assert word not in blob
+
+
+def test_engine_works_without_provider_modules(monkeypatch):
+    """Simulates the skill package: no hosted provider installed -> offline answers."""
+    from backend import llm
+    monkeypatch.setattr(llm, "_providers", None)
+    assert llm.available() is False and llm.provider_name() == "offline"
+    ans, mode = llm.generate_answer("q", [{"doc_id": "a", "doc_type": "x",
+                                           "text": "Pump PUMP-204 had a seal leak last week."}])
+    assert mode == "offline"

@@ -15,7 +15,10 @@ from dataclasses import dataclass
 
 from rank_bm25 import BM25Okapi
 
-from . import config
+try:  # optional semantic embeddings; absent in the offline skill package
+    from . import dense as _dense
+except ImportError:  # pragma: no cover
+    _dense = None
 
 _TOKEN = re.compile(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 
@@ -44,18 +47,12 @@ class HybridIndex:
         # BM25Okapi divides by corpus size — guard the empty-corpus case
         self.bm25 = BM25Okapi(self._corpus_tokens) if self._corpus_tokens else None
         self._dense = None
-        self._embeddings = None
-        if config.USE_DENSE_EMBEDDINGS:
+        if _dense is not None and _dense.ENABLED:
             self._try_load_dense()
 
     def _try_load_dense(self) -> None:  # pragma: no cover (optional path)
         try:
-            from sentence_transformers import SentenceTransformer
-            import numpy as np
-            self._dense = SentenceTransformer("all-MiniLM-L6-v2")
-            embs = self._dense.encode([c["text"] for c in self.chunks],
-                                      normalize_embeddings=True)
-            self._embeddings = np.asarray(embs, dtype="float32")
+            self._dense = _dense.DenseIndex([c["text"] for c in self.chunks])
         except Exception as e:
             print(f"[vectorstore] dense embeddings unavailable ({e}); using BM25 only")
             self._dense = None
@@ -76,11 +73,8 @@ class HybridIndex:
             scores = [(len(q_set & set(toks)) / len(q_set)) if q_set else 0.0
                       for toks in self._corpus_tokens]
 
-        if self._dense is not None and self._embeddings is not None:  # pragma: no cover
-            import numpy as np
-            qv = self._dense.encode([query], normalize_embeddings=True)[0]
-            dense = self._embeddings @ np.asarray(qv, dtype="float32")
-            scores = [0.5 * s + 0.5 * float(d) for s, d in zip(scores, dense)]
+        if self._dense is not None:  # pragma: no cover
+            scores = [0.5 * s + 0.5 * d for s, d in zip(scores, self._dense.scores(query))]
 
         ranked = sorted(zip(self.ids, scores), key=lambda x: x[1], reverse=True)
         return [Hit(cid, float(sc)) for cid, sc in ranked[:top_k] if sc > 0]
