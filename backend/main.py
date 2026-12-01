@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config
+from . import config, llm
 from .schemas import AskRequest
 from .graph import full_graph_json
 
@@ -57,8 +57,8 @@ def get_engine():
 def health():
     return {
         "status": "ok",
-        "llm_provider": config.LLM_PROVIDER,
-        "llm_available": config.llm_available(),
+        "llm_provider": llm.provider_name(),
+        "llm_available": llm.available(),
         "index_built": config.INDEX_PATH.exists() and config.GRAPH_PATH.exists(),
     }
 
@@ -237,7 +237,7 @@ if __name__ == "__main__":
     host = "0.0.0.0" if os.getenv("PORT") else "127.0.0.1"
     print("=" * 60)
     print(" Industrial Knowledge Intelligence")
-    print(f" LLM provider : {config.LLM_PROVIDER}  (key configured: {config.llm_available()})")
+    print(f" LLM provider : {llm.provider_name()}  (key configured: {llm.available()})")
     print(f" Index built  : {config.INDEX_PATH.exists() and config.GRAPH_PATH.exists()}")
     print(f" Open         : http://127.0.0.1:{port}")
     print("=" * 60)

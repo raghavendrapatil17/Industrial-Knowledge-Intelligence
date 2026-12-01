@@ -1,115 +1,43 @@
 """
-LLM abstraction with graceful offline fallback.
+Answer generation with a deterministic offline fallback.
 
-- If an Anthropic/OpenAI key is configured -> real LLM generation with grounded prompt.
-- Otherwise -> deterministic EXTRACTIVE answer built from the retrieved chunks, so the
-  demo always produces a cited, sensible answer even with no key and no internet.
+- If the optional `llm_providers` module is present AND a provider is configured, a hosted
+  model writes the answer from the retrieved excerpts.
+- Otherwise (always, in the offline agent-skill package) an EXTRACTIVE answer is built from
+  the retrieved chunks, so every query still yields a cited answer with no key and no network.
 """
 from __future__ import annotations
 
 import re
 
-from . import config
 from .ingestion import split_sentences
 
-SYSTEM_PROMPT = (
-    "You are the Expert Knowledge Copilot for an industrial plant's unified knowledge base. "
-    "Answer the engineer's question ONLY using the provided document excerpts. "
-    "Every factual claim must be grounded in the excerpts. Cite sources inline using the "
-    "bracket tags exactly as given, e.g. [WO-2024-1187]. If the excerpts do not contain the "
-    "answer, say so plainly. Be concise, technical, and practical — this is read by field "
-    "technicians and engineers. When a piece of equipment has a failure history, connect the "
-    "dots across the documents (work orders, near-miss, inspection) rather than listing them."
-)
+try:  # absent in the offline skill package
+    from . import llm_providers as _providers
+except ImportError:  # pragma: no cover
+    _providers = None
 
 
-def _build_user_prompt(question: str, contexts: list[dict]) -> str:
-    blocks = []
-    for c in contexts:
-        blocks.append(f"[{c['doc_id']}]  (type: {c['doc_type']})\n{c['text']}")
-    joined = "\n\n---\n\n".join(blocks)
-    return (
-        f"DOCUMENT EXCERPTS:\n\n{joined}\n\n"
-        f"QUESTION: {question}\n\n"
-        "Answer with inline [DOC-ID] citations. End with a one-line 'Sources:' list of the "
-        "document IDs you used."
-    )
+def available() -> bool:
+    """True if a hosted LLM is installed and configured (never true in the skill package)."""
+    return _providers is not None and _providers.configured()
 
 
-# --- circuit breaker: after a permanent failure (bad key / no quota) we stop calling
-# the LLM for the rest of the session so every query falls back INSTANTLY (~10ms)
-# instead of paying the API round-trip + error latency on every request. ---
-_llm_disabled = False
-_llm_disabled_reason = ""
-# Only PERMANENT (config-level) failures trip the breaker for the session. Transient
-# errors (rate-limit 429, 5xx, timeouts) fall back for that one call and retry next time.
-_PERMANENT = ("insufficient_quota", "invalid_api_key", "invalid_x_api_key",
-              "authentication", "permission_error", "401")
+def provider_name() -> str:
+    return _providers.PROVIDER if _providers is not None else "offline"
 
 
 def llm_status() -> dict:
-    return {"disabled": _llm_disabled, "reason": _llm_disabled_reason}
-
-
-def _trip_breaker(err: Exception) -> None:
-    global _llm_disabled, _llm_disabled_reason
-    msg = str(err).lower()
-    if any(tok in msg for tok in _PERMANENT):
-        _llm_disabled = True
-        _llm_disabled_reason = str(err)[:200]
-        print(f"[llm] circuit breaker OPEN — LLM disabled for session ({_llm_disabled_reason})")
+    return _providers.status() if _providers is not None else {"disabled": True, "reason": "offline"}
 
 
 def generate_answer(question: str, contexts: list[dict]) -> tuple[str, str]:
     """Return (answer_text, mode) where mode is 'llm' or 'offline'."""
-    if not _llm_disabled:
-        if config.LLM_PROVIDER == "anthropic" and config.ANTHROPIC_API_KEY:
-            try:
-                return _anthropic(question, contexts), "llm"
-            except Exception as e:
-                print(f"[llm] Anthropic call failed ({e}); falling back to offline")
-                _trip_breaker(e)
-        elif config.LLM_PROVIDER == "openai" and config.OPENAI_API_KEY:
-            try:
-                return _openai(question, contexts), "llm"
-            except Exception as e:
-                print(f"[llm] OpenAI call failed ({e}); falling back to offline")
-                _trip_breaker(e)
+    if _providers is not None:
+        text = _providers.generate(question, contexts)   # None -> unavailable / failed
+        if text is not None:
+            return text, "llm"
     return _offline(question, contexts), "offline"
-
-
-def _anthropic(question: str, contexts: list[dict]) -> str:
-    import anthropic
-    client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
-    msg = client.messages.create(
-        model=config.ANTHROPIC_MODEL,
-        max_tokens=900,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": _build_user_prompt(question, contexts)}],
-    )
-    return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
-
-
-def _openai(question: str, contexts: list[dict]) -> str:  # pragma: no cover
-    from openai import OpenAI
-    client = OpenAI(api_key=config.OPENAI_API_KEY)
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": _build_user_prompt(question, contexts)},
-    ]
-    # SDK 2.x / newer models prefer max_completion_tokens; older ones need max_tokens.
-    # The SDK may raise TypeError (unknown kwarg) OR an API 400 (BadRequestError) — handle both.
-    try:
-        resp = client.chat.completions.create(
-            model=config.OPENAI_MODEL, max_completion_tokens=900, messages=messages,
-        )
-    except Exception as e:
-        if "max_tokens" not in str(e) and "max_completion_tokens" not in str(e) and not isinstance(e, TypeError):
-            raise
-        resp = client.chat.completions.create(
-            model=config.OPENAI_MODEL, max_tokens=900, messages=messages,
-        )
-    return (resp.choices[0].message.content or "").strip()
 
 
 def _offline(question: str, contexts: list[dict]) -> str:
@@ -153,6 +81,7 @@ def _offline(question: str, contexts: list[dict]) -> str:
     for doc_id, sent in picked:
         sent = re.sub(r"\s+", " ", sent).strip()
         # strip leading ALL-CAPS section labels e.g. "WORK PERFORMED: - Isolated…"
+        sent = re.sub(r"^[-*•]\s+", "", sent)   # drop a leading list bullet
         sent = re.sub(r"^[A-Z][A-Z0-9 /&()-]{3,}:\s*-?\s*", "", sent).rstrip(".")
         if len(sent) < 12:
             continue
