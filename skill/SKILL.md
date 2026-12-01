@@ -12,6 +12,20 @@ Turns a folder of plant documents into a searchable knowledge graph and gives yo
 > tag styles (`PUMP-204`, `WO-2024-1187`, `OISD-STD-105` ...). Always verify against
 > the source documents before any safety-relevant action.
 
+## Step 0: find the skill folder and check the script exists
+
+The skill ships a Python script at `scripts/iki_cli.py`, next to this `SKILL.md`
+(together with `requirements-skill.txt`, `backend/` and `data/documents/`).
+All paths below are relative to the folder that contains this `SKILL.md`.
+
+1. Look for `scripts/iki_cli.py` in that folder and confirm Python 3.10+ is available.
+2. **If the script or the folder is not available in this environment, say so plainly:**
+   "The skill's analysis script is not available here, so I cannot run it." Then stop.
+   **Do not guess, invent document contents, or fabricate citations.** You may still
+   explain what the skill does and what it needs (Python 3.10+, the packages in
+   `requirements-skill.txt`, and a folder of plant documents).
+3. If a command fails because a package is missing, run the Setup step once and retry.
+
 ## Setup (once)
 
 ```bash
@@ -22,7 +36,8 @@ Python 3.10+. Optional: `pip install rapidocr-onnxruntime` to read scanned image
 
 ## Usage
 
-All commands print JSON. Run from the skill folder. Add `--docs <folder>` to use the
+All commands print JSON. Run them with the skill folder as the working directory (or give
+the full path to `scripts/iki_cli.py`). Add `--docs <folder>` to use the
 user's own documents; without it the bundled **synthetic** sample plant is used.
 The index builds automatically and rebuilds when the folder changes.
 
@@ -73,6 +88,8 @@ The index rebuilds automatically when this file changes.
 
 ## Limits
 
+- Needs a local Python environment and the bundled script (see Step 0); without them the
+  skill cannot run.
 - Rule-based extraction: unusual tag formats may be missed.
 - Retrieval is keyword (BM25) plus graph links, not semantic search.
 - Not a substitute for a qualified engineer or a formal safety/compliance review.

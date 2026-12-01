@@ -375,3 +375,20 @@ def test_engine_works_without_provider_modules(monkeypatch):
     ans, mode = llm.generate_answer("q", [{"doc_id": "a", "doc_type": "x",
                                            "text": "Pump PUMP-204 had a seal leak last week."}])
     assert mode == "offline"
+
+
+def test_skill_md_is_valid_and_tells_agent_to_fail_honestly(tmp_path):
+    """SKILL.md must name the skill, point only at files that ship in the zip, and tell the
+    agent not to fabricate results when the script is unavailable."""
+    import re, zipfile, importlib.util
+    root = Path(__file__).resolve().parent.parent
+    text = (root / "skill" / "SKILL.md").read_text(encoding="utf-8")
+    front = re.match(r"^---\n(.*?)\n---\n", text, re.S).group(1)
+    assert "name: industrial-knowledge-intelligence" in front and "description:" in front
+    assert "Do not guess" in text and "fabricate" in text
+    spec = importlib.util.spec_from_file_location("package_skill", root / "scripts" / "package_skill.py")
+    pkg = importlib.util.module_from_spec(spec); spec.loader.exec_module(pkg)
+    pkg.OUT = tmp_path / "skill.zip"; pkg.main()
+    names = set(zipfile.ZipFile(pkg.OUT).namelist())
+    referenced = set(re.findall(r"(?:scripts|references)/[\w.\-]+", text)) | {"requirements-skill.txt"}
+    assert referenced <= names, f"SKILL.md references files not in the zip: {referenced - names}"
