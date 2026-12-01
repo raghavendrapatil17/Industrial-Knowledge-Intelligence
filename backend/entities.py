@@ -84,7 +84,11 @@ def _load_custom_patterns() -> list[tuple[str, re.Pattern]]:
                     out.append((etype, re.compile(raw)))
                 except re.error:
                     continue
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError) as e:
+        import sys
+        print(f"[entities] ignoring invalid {path.name}: {e}. "
+              f"Expected a JSON list of {{\"type\": ..., \"pattern\": ...}}; "
+              f"remember to double the backslashes (\\\\b, \\\\d).", file=sys.stderr)
         out = []
     _custom_cache.update(key=key, patterns=out)
     return out

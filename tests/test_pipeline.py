@@ -303,3 +303,12 @@ def test_api_key_protects_api_but_not_health(monkeypatch):
     assert c.get("/api/health").status_code == 200
     assert c.get("/api/documents").status_code == 401
     assert c.get("/api/documents", headers={"x-api-key": "secret"}).status_code != 401
+
+
+def test_shipped_example_pattern_file_is_valid(monkeypatch):
+    root = Path(__file__).resolve().parent.parent
+    monkeypatch.setenv("IKI_ENTITY_PATTERNS", str(root / "skill" / "references" / "entity_patterns.example.json"))
+    ents = {e.id: e.type for e in extract_entities("TK-101 and MOC-2025-014 in Plant-B")}
+    assert ents.get("TK-101") == "equipment"
+    assert ents.get("MOC-2025-014") == "document"
+    assert ents.get("PLANT-B") == "location" or ents.get("Plant-B") == "location"
