@@ -14,3 +14,7 @@ node_modules/
 
 # Office lock/temp files
 ~$*
+
+storage/*/
+storage/fingerprint.txt
+dist/

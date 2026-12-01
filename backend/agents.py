@@ -149,8 +149,9 @@ def maintenance_rca(engine, equipment_id: str) -> dict:
     # --- narrative (LLM if available, else deterministic) ---
     narrative = _rca_narrative(engine, equipment_id, events, root_causes, recurring, peak_vib)
     if live["alarms"]:
-        narrative += (f" Live condition alert: {', '.join(live['alarms'])} currently in ALARM, "
-                      f"consistent with the recurring pattern above — recommend acting now.")
+        narrative += (f" Live condition alert (SIMULATED demo feed, not real plant data): "
+                      f"{', '.join(live['alarms'])} currently in ALARM, "
+                      f"consistent with the recurring pattern above.")
 
     return {
         "equipment": equipment_id,
@@ -274,7 +275,7 @@ def compliance_report(engine) -> dict:
 _RECOMMENDATION_BY_THEME = {
     "Mechanical seal failure": "Address upstream water chemistry; consider seal plan upgrade (e.g. API Plan 23) on affected pumps.",
     "Bearing degradation": "Add affected assets to a vibration watch list with condition-based bearing replacement.",
-    "Machinery guarding / LOTO": "Enforce guard-reinstatement sign-off and mandatory LOTO for any work inside the guard line.",
+    "Machinery guard failure": "Enforce guard-reinstatement sign-off and mandatory LOTO for any work inside the guard line.",
     "Hot work / ignition proximity": "Make adjacent seal/flange leak verification a mandatory hot-work permit pre-control.",
     "Gas / hydrocarbon exposure": "Strengthen continuous gas monitoring and SIMOPS review before authorising work.",
     "Feedwater / water chemistry": "Institute logged feedwater chemistry monitoring to prevent scaling-driven failures.",

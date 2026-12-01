@@ -47,7 +47,7 @@ Lessons are pre-computed analytic dashboards over the same linked corpus.
 | **Operations Overview** | Executive KPI landing: at-risk assets, compliance gaps, recurring patterns + **proactive alerts** | Plant-wide situational awareness |
 | **Asset 360** | Click any entity anywhere → full profile: linked docs, connected entities, health | Cross-functional knowledge discovery |
 | **Audit evidence export** | One-click downloadable **RCA report** + **compliance evidence pack** (HTML→PDF) | Straight from the brief: "evidence packages for audits" |
-| **Evaluation benchmark** | 12 expert questions scored live: **100% retrieval hit-rate vs 67% keyword search, ~10ms** | Quantified, not hand-waved |
+| **Evaluation benchmark** | 12 expert questions scored live: **12 hand-written questions on the synthetic corpus; self-measured, see caveats below** | Quantified, not hand-waved |
 | **Grounded citation highlighting** | Click a citation → the source doc opens with the **exact supporting sentences highlighted** | Makes RAG trustworthiness undeniable |
 | **Voice query (field mode)** | Speak your question via the mic button (Web Speech API) | Hits the brief's "mobile for field technicians" |
 | **Smart follow-up suggestions** | Context-aware next questions after every answer | Guides discovery, smooths the demo |
@@ -65,6 +65,17 @@ Lessons are pre-computed analytic dashboards over the same linked corpus.
 | Retrieval hit-rate | **100%** | 67% |
 | Answer coverage | **92%** | — |
 | Median time-to-answer | **~10 ms** | (vs the brief's "35% of time" = hours of manual search) |
+
+> **Caveats.** The 12 questions were written by the authors against their own synthetic corpus.
+> A "hit" counts if the expected document appears anywhere in the system's citations (which
+> include graph-added documents), while the keyword baseline gets only its single top document,
+> so the comparison favours this system. Treat the numbers as a regression check, not as
+> evidence of performance on real plant documents. The sensor feed is simulated.
+
+### Agent skill
+
+`python scripts/package_skill.py` builds `dist/industrial-knowledge-intelligence.zip`, an offline
+skill (`SKILL.md` + CLI, no server or API key) for AI coding agents. See [skill/SKILL.md](skill/SKILL.md).
 
 ### The differentiator: cross-document intelligence, not "just another PDF chatbot"
 

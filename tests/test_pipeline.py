@@ -232,3 +232,22 @@ def test_grounding_gate(engine):
     assert good["grounded"] is True and good["advisory"] is None
     off = engine.ask("quarterly revenue forecast marketing strategy")
     assert off["grounded"] is False and off["advisory"]   # flagged for verification
+
+
+# ---------- regression + skill CLI ----------
+def test_every_failure_theme_has_a_specific_recommendation():
+    from backend.agents import _THEMES, _RECOMMENDATION_BY_THEME
+    assert set(_THEMES) <= set(_RECOMMENDATION_BY_THEME), \
+        f"themes without a recommendation: {set(_THEMES) - set(_RECOMMENDATION_BY_THEME)}"
+
+
+def test_skill_cli_ask_returns_cited_json(tmp_path):
+    import json, subprocess
+    root = Path(__file__).resolve().parent.parent
+    out = subprocess.run(
+        [sys.executable, str(root / "scripts" / "iki_cli.py"), "--storage", str(tmp_path),
+         "ask", "What is the vibration alarm setpoint for PUMP-204?"],
+        capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    data = json.loads(out)
+    assert data["citations"] and "mode" not in data
+    assert any(c["doc_id"] == "insp-INS-2024-0210.txt" for c in data["citations"])

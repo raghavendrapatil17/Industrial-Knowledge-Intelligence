@@ -4,13 +4,16 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from dotenv import load_dotenv
-
-load_dotenv()
+try:  # python-dotenv is optional (not needed in agent-skill mode)
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:  # pragma: no cover
+    pass
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT / "data" / "documents"
-STORAGE_DIR = ROOT / "storage"
+# IKI_DATA_DIR / IKI_STORAGE_DIR let the agent-skill CLI point at any document folder
+DATA_DIR = Path(os.getenv("IKI_DATA_DIR") or ROOT / "data" / "documents")
+STORAGE_DIR = Path(os.getenv("IKI_STORAGE_DIR") or ROOT / "storage")
 FRONTEND_DIR = ROOT / "frontend"
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
