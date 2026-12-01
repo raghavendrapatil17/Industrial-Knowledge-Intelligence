@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 
 from . import config
+from .ingestion import split_sentences
 
 SYSTEM_PROMPT = (
     "You are the Expert Knowledge Copilot for an industrial plant's unified knowledge base. "
@@ -120,9 +121,9 @@ def _offline(question: str, contexts: list[dict]) -> str:
     q_terms = set(t for t in re.findall(r"[a-z0-9-]+", question.lower()) if len(t) > 2)
     scored: list[tuple[float, str, str]] = []  # (score, doc_id, sentence)
     for c in contexts:
-        for sent in re.split(r"(?<=[.\n])\s+", c["text"]):
+        for sent in split_sentences(c["text"]):
             s = sent.strip()
-            if len(s) < 25:
+            if len(s) < 15:
                 continue
             terms = set(re.findall(r"[a-z0-9-]+", s.lower()))
             overlap = len(q_terms & terms)
@@ -153,49 +154,9 @@ def _offline(question: str, contexts: list[dict]) -> str:
         sent = re.sub(r"\s+", " ", sent).strip()
         # strip leading ALL-CAPS section labels e.g. "WORK PERFORMED: - Isolated…"
         sent = re.sub(r"^[A-Z][A-Z0-9 /&()-]{3,}:\s*-?\s*", "", sent).rstrip(".")
-        if len(sent) < 20:
+        if len(sent) < 12:
             continue
         lines.append(f"- {sent}. [{doc_id}]")
     srcs = sorted({d for d, _ in picked})
     lines.append("\nSources: " + ", ".join(srcs))
     return "\n".join(lines)
-
-
-# ---- optional LLM-based entity extraction (augments regex; not required) ----
-def extract_entities_llm(text: str) -> list[dict]:  # pragma: no cover (optional)
-    if not (config.LLM_PROVIDER == "anthropic" and config.ANTHROPIC_API_KEY):
-        return []
-    import anthropic, json
-    client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
-    tool = {
-        "name": "record_entities",
-        "description": "Record industrial entities found in the text.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "entities": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "id": {"type": "string"},
-                            "type": {"type": "string",
-                                     "enum": ["equipment", "personnel", "regulatory",
-                                              "location", "material"]},
-                        },
-                        "required": ["id", "type"],
-                    },
-                }
-            },
-            "required": ["entities"],
-        },
-    }
-    msg = client.messages.create(
-        model=config.ANTHROPIC_MODEL, max_tokens=800, tools=[tool],
-        tool_choice={"type": "tool", "name": "record_entities"},
-        messages=[{"role": "user", "content": f"Extract entities:\n{text}"}],
-    )
-    for b in msg.content:
-        if getattr(b, "type", "") == "tool_use":
-            return b.input.get("entities", [])
-    return []

@@ -232,3 +232,101 @@ def test_grounding_gate(engine):
     assert good["grounded"] is True and good["advisory"] is None
     off = engine.ask("quarterly revenue forecast marketing strategy")
     assert off["grounded"] is False and off["advisory"]   # flagged for verification
+
+
+# ---------- regression + skill CLI ----------
+def test_every_failure_theme_has_a_specific_recommendation():
+    from backend.agents import _THEMES, _RECOMMENDATION_BY_THEME
+    assert set(_THEMES) <= set(_RECOMMENDATION_BY_THEME), \
+        f"themes without a recommendation: {set(_THEMES) - set(_RECOMMENDATION_BY_THEME)}"
+
+
+def test_skill_cli_ask_returns_cited_json(tmp_path):
+    import json, subprocess
+    root = Path(__file__).resolve().parent.parent
+    out = subprocess.run(
+        [sys.executable, str(root / "scripts" / "iki_cli.py"), "--storage", str(tmp_path),
+         "ask", "What is the vibration alarm setpoint for PUMP-204?"],
+        capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    data = json.loads(out)
+    assert data["citations"] and "mode" not in data
+    assert any(c["doc_id"] == "insp-INS-2024-0210.txt" for c in data["citations"])
+
+
+# ---------- improvements ----------
+def test_sentence_split_keeps_initials_together():
+    from backend.ingestion import split_sentences
+    out = split_sentences("Inspector: A. Nair reported 6.9 mm/s. Next, e.g. this. Done!")
+    assert out[0] == "Inspector: A. Nair reported 6.9 mm/s."
+    assert len(out) == 3
+
+
+def test_long_spreadsheet_split_on_rows_with_header_repeated():
+    from backend.ingestion import _split_sections
+    header = "COLUMNS: Date, Equipment, Value"
+    rows = "\n".join(f"Date: 2024-01-{i%28+1:02d} | Equipment: PUMP-{200+i} | Value: {i}" for i in range(60))
+    chunks = _split_sections(f"DOCUMENT TYPE: Spreadsheet / Data Export\n{header}\n{rows}")
+    assert len(chunks) > 1
+    assert all(len(c) <= 1300 for c in chunks)
+    assert all(header in c for c in chunks[1:])           # header repeated
+    assert all(line.startswith(("Date:", "DOCUMENT", "COLUMNS")) for c in chunks for line in c.split("\n"))
+
+
+def test_custom_entity_patterns(tmp_path, monkeypatch):
+    import json
+    f = tmp_path / "pats.json"
+    f.write_text(json.dumps([{"type": "equipment", "pattern": r"\bTK-\d{3}\b"},
+                             {"type": "bogus", "pattern": "x"}, {"type": "equipment", "pattern": "("}]))
+    monkeypatch.setenv("IKI_ENTITY_PATTERNS", str(f))
+    ents = {e.id: e.type for e in extract_entities("Tank TK-101 leaked near PUMP-204")}
+    assert ents.get("TK-101") == "equipment" and ents.get("PUMP-204") == "equipment"
+
+
+def test_benchmark_counts_only_retrieval_hits_for_headline(engine):
+    from backend.benchmark import run
+    s = run(engine)["summary"]
+    assert s["hit_rate_with_graph_expansion"] >= s["retrieval_hit_rate"]
+
+
+def test_compliance_ignores_regulation_text_as_evidence(engine):
+    from backend.agents import compliance_report
+    for r in compliance_report(engine)["requirements"]:
+        assert not any(engine.doc_type(d).startswith("Regulatory") for d in r["evidence"])
+
+
+def test_api_key_protects_api_but_not_health(monkeypatch):
+    pytest.importorskip("fastapi"); pytest.importorskip("httpx")
+    monkeypatch.setenv("IKI_API_KEY", "secret")
+    from fastapi.testclient import TestClient
+    from backend.main import app
+    c = TestClient(app)
+    assert c.get("/api/health").status_code == 200
+    assert c.get("/api/documents").status_code == 401
+    assert c.get("/api/documents", headers={"x-api-key": "secret"}).status_code != 401
+
+
+def test_shipped_example_pattern_file_is_valid(monkeypatch):
+    root = Path(__file__).resolve().parent.parent
+    monkeypatch.setenv("IKI_ENTITY_PATTERNS", str(root / "skill" / "references" / "entity_patterns.example.json"))
+    ents = {e.id: e.type for e in extract_entities("TK-101 and MOC-2025-014 in Plant-B")}
+    assert ents.get("TK-101") == "equipment"
+    assert ents.get("MOC-2025-014") == "document"
+    assert ents.get("PLANT-B") == "location" or ents.get("Plant-B") == "location"
+
+
+def test_retrieval_works_on_a_tiny_corpus():
+    """BM25 IDF collapses with 1-2 documents; the fallback must still find the chunk."""
+    from backend.vectorstore import HybridIndex
+    idx = HybridIndex([{"chunk_id": "a::0", "doc_id": "a", "doc_type": "x",
+                        "text": "Equipment TK-101 leaked near the base.", "order": 0}])
+    hits = idx.search("What happened to TK-101?")
+    assert [h.chunk_id for h in hits] == ["a::0"]
+    assert idx.search("completely unrelated zzz") == []
+
+
+def test_offline_answer_keeps_short_factual_sentences():
+    from backend.llm import _offline
+    ctx = [{"doc_id": "wo.txt", "doc_type": "x",
+            "text": "Equipment TK-101 leaked. Inspector: A. Nair found corrosion at the base."}]
+    ans = _offline("What happened to TK-101?", ctx)
+    assert "TK-101 leaked" in ans and "[wo.txt]" in ans

@@ -149,8 +149,9 @@ def maintenance_rca(engine, equipment_id: str) -> dict:
     # --- narrative (LLM if available, else deterministic) ---
     narrative = _rca_narrative(engine, equipment_id, events, root_causes, recurring, peak_vib)
     if live["alarms"]:
-        narrative += (f" Live condition alert: {', '.join(live['alarms'])} currently in ALARM, "
-                      f"consistent with the recurring pattern above — recommend acting now.")
+        narrative += (f" Live condition alert (SIMULATED demo feed, not real plant data): "
+                      f"{', '.join(live['alarms'])} currently in ALARM, "
+                      f"consistent with the recurring pattern above.")
 
     return {
         "equipment": equipment_id,
@@ -244,9 +245,15 @@ def compliance_report(engine) -> dict:
     covered = gaps = 0
     for req in _REQUIREMENTS:
         cites = []
+        regulation_only = []
         for did, text in corpus.items():
             if any(re.search(p, text, re.I) for p in req["evidence"]):
-                cites.append(did)
+                # the regulation text itself restating a requirement is not evidence
+                # that the plant complies, so it is tracked separately
+                if engine.doc_type(did).startswith("Regulatory"):
+                    regulation_only.append(did)
+                else:
+                    cites.append(did)
         status = "Covered" if cites else "Gap"
         if status == "Covered":
             covered += 1
@@ -256,6 +263,8 @@ def compliance_report(engine) -> dict:
             "id": req["id"], "regulation": req["regulation"], "area": req["area"],
             "requirement": req["requirement"], "status": status,
             "evidence": cites[:4],
+            "note": ("Only the regulation text mentions this; no operating evidence found."
+                     if not cites and regulation_only else None),
         })
     total = len(results)
     return {
@@ -274,7 +283,7 @@ def compliance_report(engine) -> dict:
 _RECOMMENDATION_BY_THEME = {
     "Mechanical seal failure": "Address upstream water chemistry; consider seal plan upgrade (e.g. API Plan 23) on affected pumps.",
     "Bearing degradation": "Add affected assets to a vibration watch list with condition-based bearing replacement.",
-    "Machinery guarding / LOTO": "Enforce guard-reinstatement sign-off and mandatory LOTO for any work inside the guard line.",
+    "Machinery guard failure": "Enforce guard-reinstatement sign-off and mandatory LOTO for any work inside the guard line.",
     "Hot work / ignition proximity": "Make adjacent seal/flange leak verification a mandatory hot-work permit pre-control.",
     "Gas / hydrocarbon exposure": "Strengthen continuous gas monitoring and SIMOPS review before authorising work.",
     "Feedwater / water chemistry": "Institute logged feedwater chemistry monitoring to prevent scaling-driven failures.",

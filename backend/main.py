@@ -8,7 +8,8 @@ from __future__ import annotations
 import os
 import logging
 
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File
+from fastapi.responses import JSONResponse
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -25,6 +26,18 @@ app = FastAPI(title="Industrial Knowledge Intelligence",
               version="2.0")
 
 _engine = None  # lazy-loaded KnowledgeEngine
+
+
+@app.middleware("http")
+async def require_api_key(request: Request, call_next):
+    """Optional protection: set IKI_API_KEY to require an X-API-Key header on /api/*
+    (except /api/health). Unset by default so the local demo works out of the box."""
+    key = os.getenv("IKI_API_KEY")
+    if key and request.url.path.startswith("/api/") and request.url.path != "/api/health":
+        import hmac
+        if not hmac.compare_digest(request.headers.get("x-api-key", ""), key):
+            return JSONResponse({"detail": "Invalid or missing X-API-Key"}, status_code=401)
+    return await call_next(request)
 
 
 def get_engine():

@@ -65,8 +65,16 @@ class HybridIndex:
             return []
         q_tokens = tokenize(query)
         bm = self.bm25.get_scores(q_tokens)
-        bm_max = max(bm) if len(bm) and max(bm) > 0 else 1.0
-        scores = [s / bm_max for s in bm]  # normalize 0..1
+        if len(bm) and max(bm) > 0:
+            bm_max = max(bm)
+            scores = [max(s, 0.0) / bm_max for s in bm]  # normalize 0..1
+        else:
+            # BM25's IDF is zero/negative when the corpus is tiny (1-2 documents) or a
+            # term appears in most chunks, so every score collapses. Fall back to the
+            # fraction of distinct query tokens each chunk contains.
+            q_set = set(q_tokens)
+            scores = [(len(q_set & set(toks)) / len(q_set)) if q_set else 0.0
+                      for toks in self._corpus_tokens]
 
         if self._dense is not None and self._embeddings is not None:  # pragma: no cover
             import numpy as np
