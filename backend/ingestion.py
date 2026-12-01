@@ -100,7 +100,7 @@ def parse_bytes(filename: str, raw: bytes) -> str:
         if ext == ".xlsx":
             return _parse_xlsx(raw)
         if ext == ".csv":
-            return _parse_csv(raw.decode("utf-8", "ignore"))
+            return _parse_csv(raw.decode("utf-8", "ignore"), title=Path(filename).stem)
         if ext == ".eml":
             return _parse_eml(raw)
         if ext in _IMAGE_EXT:
@@ -110,14 +110,17 @@ def parse_bytes(filename: str, raw: bytes) -> str:
     return raw.decode("utf-8", "ignore")
 
 
-def _parse_csv(text: str) -> str:
+def _parse_csv(text: str, title: str = "") -> str:
     import csv
     from itertools import zip_longest
     rows = list(csv.reader(io.StringIO(text)))
     if not rows:
         return text
     header = rows[0]
-    out = ["DOCUMENT TYPE: Spreadsheet / Data Export", "COLUMNS: " + ", ".join(header), ""]
+    out = ["DOCUMENT TYPE: Spreadsheet / Data Export"]
+    if title:   # a CSV has no sheet name, so the file name stands in for it (helps retrieval)
+        out.append("TITLE: " + re.sub(r"[-_]+", " ", title).strip())
+    out += ["COLUMNS: " + ", ".join(header), ""]
     for r in rows[1:]:
         # render each row as "Col: value" pairs so entity extraction & citations work
         out.append(" | ".join(f"{h}: {v}" for h, v in zip_longest(header, r, fillvalue="") if v))

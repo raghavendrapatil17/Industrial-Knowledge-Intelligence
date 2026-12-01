@@ -392,3 +392,36 @@ def test_skill_md_is_valid_and_tells_agent_to_fail_honestly(tmp_path):
     names = set(zipfile.ZipFile(pkg.OUT).namelist())
     referenced = set(re.findall(r"(?:scripts|references)/[\w.\-]+", text)) | {"requirements-skill.txt"}
     assert referenced <= names, f"SKILL.md references files not in the zip: {referenced - names}"
+
+
+def test_skill_zip_ships_only_text_files_and_converts_the_sample_spreadsheet(tmp_path):
+    """Agensi delivers files as text; the binary sample .xlsx must ship as an equivalent .csv."""
+    import zipfile, importlib.util
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("package_skill", root / "scripts" / "package_skill.py")
+    pkg = importlib.util.module_from_spec(spec); spec.loader.exec_module(pkg)
+    pkg.OUT = tmp_path / "skill.zip"; pkg.main()
+    z = zipfile.ZipFile(pkg.OUT)
+    names = z.namelist()
+    assert not [n for n in names if n.endswith(".xlsx")]
+    assert "data/documents/inspection-vibration-log.csv" in names
+    for n in names:                                  # every file decodes as text
+        z.read(n).decode("utf-8")
+    from backend.ingestion import parse_bytes
+    text = parse_bytes("log.csv", z.read("data/documents/inspection-vibration-log.csv"))
+    assert "PUMP-204" in text and "6.9" in text and "2024-02-10" in text
+
+
+def test_packager_rejects_binary_files():
+    import importlib.util
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("package_skill", root / "scripts" / "package_skill.py")
+    pkg = importlib.util.module_from_spec(spec); spec.loader.exec_module(pkg)
+    with pytest.raises(SystemExit):
+        pkg.check_text_only(["data/documents/log.xlsx"])
+
+
+def test_csv_title_comes_from_the_file_name():
+    from backend.ingestion import parse_bytes
+    text = parse_bytes("inspection-vibration-log.csv", b"Date,Equipment\n2024-02-10,PUMP-204\n")
+    assert "TITLE: inspection vibration log" in text
