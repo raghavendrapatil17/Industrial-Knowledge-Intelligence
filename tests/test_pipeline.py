@@ -473,3 +473,36 @@ def test_lite_stays_small_and_standard_library_only():
     text = (Path(__file__).resolve().parent.parent / "scripts" / "iki_lite.py").read_text(encoding="utf-8")
     assert len(text.encode()) < 7000                     # small enough to copy exactly
     assert not re.search(r"^\s*(?:from|import) (?:backend|rank_bm25|networkx|numpy|openpyxl)", text, re.M)
+
+
+# ---------- never report "healthy" from missing data ----------
+def test_no_recognised_records_means_unknown_not_healthy(tmp_path):
+    import json, subprocess
+    docs = tmp_path / "docs"; docs.mkdir()
+    (docs / "case_study.txt").write_text(
+        "The P-5A pump seal leaked repeatedly. P-5A later released liquid and a fire followed.\n", encoding="utf-8")
+    (docs / "entity_patterns.json").write_text(
+        json.dumps([{"type": "equipment", "pattern": r"\bP-\d{1,2}[A-Z]?\b"}]), encoding="utf-8")
+    root = Path(__file__).resolve().parent.parent
+    out = subprocess.run([sys.executable, str(root / "scripts" / "iki_cli.py"), "--docs", str(docs),
+                          "--storage", str(tmp_path / "idx"), "rca", "P-5A"],
+                         capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    d = json.loads(out)
+    assert d["health_label"].startswith("Unknown") and d["health_score"] is None
+    assert "does NOT mean it is healthy" in d["narrative"]
+    assert d["documents_not_scored"] == ["case_study.txt"]
+    assert "live_conditions" not in d          # no simulated readings on a user's own documents
+
+
+def test_overview_and_report_cope_with_unknown_health(engine):
+    from backend.analytics import operations_overview, entity_profile
+    from backend.reports import rca_report_html
+    assets = operations_overview(engine)["assets"]
+    scores = [a["health_score"] for a in assets]
+    assert scores == sorted(scores, key=lambda s: (s is None, s or 0))
+    assert "n/a" in rca_report_html(engine, "NOPE-999")
+    assert entity_profile(engine, "PUMP-204")["health"]["score"] is not None
+
+
+def test_lite_finds_single_digit_tags():
+    assert _lite().TAG.findall("Pump P-5A and P-5B failed") == ["P-5A", "P-5B"]

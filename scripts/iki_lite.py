@@ -12,7 +12,7 @@ from email.parser import BytesParser
 from pathlib import Path
 from xml.etree import ElementTree
 
-TAG = re.compile(r"\b[A-Z]{1,6}(?:-[A-Z0-9]{1,6})*-\d{2,4}[A-Z]?\b")
+TAG = re.compile(r"\b[A-Z]{1,6}(?:-[A-Z0-9]{1,6})*-\d{1,4}[A-Z]?\b")
 DATE = re.compile(r"\b(?:19|20)\d\d-\d\d-\d\d\b")
 WORD = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 STOP = set("a an and are as at be by did do does for from has have how in is it its keep of on "

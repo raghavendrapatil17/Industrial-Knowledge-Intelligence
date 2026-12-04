@@ -44,7 +44,7 @@ def _wrap(title: str, body: str) -> str:
 
 def rca_report_html(engine, equipment_id: str) -> str:
     d = maintenance_rca(engine, equipment_id)
-    hc = "Healthy" if d["health_label"].startswith("Healthy") else "Watch" if d["health_label"].startswith("Watch") else "At"
+    hc = "Healthy" if d["health_label"].startswith("Healthy") else "Watch" if d["health_label"].startswith(("Watch", "Unknown")) else "At"
     rows = "".join(
         f"<tr><td>{html.escape(t['date'])}</td><td>{html.escape(t['doc_id'])}</td>"
         f"<td>{html.escape(t['doc_type'])}</td><td>{html.escape(t.get('summary',''))}</td></tr>"
@@ -58,7 +58,7 @@ def rca_report_html(engine, equipment_id: str) -> str:
     <div class='sub'>Maintenance Intelligence &amp; RCA Agent</div>
     <div>
       <span class='kpi'>Health<b><span class='badge {hc}'>{html.escape(d['health_label'])}</span></b></span>
-      <span class='kpi'>Score<b>{d['health_score']}/100</b></span>
+      <span class='kpi'>Score<b>{'n/a' if d['health_score'] is None else str(d['health_score']) + '/100'}</b></span>
       <span class='kpi'>Failure events<b>{d['n_failure_events']}</b></span>
       <span class='kpi'>Peak vibration<b>{d['peak_vibration_mm_s'] or '—'}{' mm/s' if d['peak_vibration_mm_s'] else ''}</b></span>
     </div>

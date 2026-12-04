@@ -140,7 +140,8 @@ def main(argv: list[str] | None = None) -> int:
         _out({"equipment": engine.equipment_nodes()})
     elif args.cmd == "rca":
         from backend.agents import maintenance_rca
-        res = maintenance_rca(engine, args.tag)
+        # the simulated sensor feed belongs to the sample plant only, never to a user's documents
+        res = maintenance_rca(engine, args.tag, live_feed=not args.docs)
         _out(res)
     elif args.cmd == "compliance":
         from backend.agents import compliance_report

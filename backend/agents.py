@@ -80,7 +80,7 @@ _FAILURE_TYPES = {"Maintenance Work Order", "Near-Miss Report", "Inspection Repo
 # --------------------------------------------------------------------------- #
 # Agent 3 — Maintenance Intelligence & RCA
 # --------------------------------------------------------------------------- #
-def maintenance_rca(engine, equipment_id: str) -> dict:
+def maintenance_rca(engine, equipment_id: str, live_feed: bool = True) -> dict:
     equipment_id = equipment_id.strip().upper()
     linked = engine.docs_for_entity(equipment_id)
     # keep only documents where this equipment is a PRIMARY subject (mentioned >= 2x),
@@ -129,26 +129,40 @@ def maintenance_rca(engine, equipment_id: str) -> dict:
     recurring = sorted([t for t, c in themes_counter.items() if c >= 2],
                        key=lambda t: -themes_counter[t])
 
-    score = 100
-    score -= min(n_fail, 5) * 7          # failure history
-    score -= len(recurring) * 8          # systemic recurrence is the real risk signal
-    if peak_vib and peak_vib >= 7.1:     # a genuine reading at/over alarm
-        score -= 10
-    score = max(10, min(100, score))
-    if score >= 75:
-        health = "Healthy"
-    elif score >= 40:
-        health = "Watch — Degrading"
+    if not events:
+        # no recognised record is NOT evidence of good health: report it as unknown
+        score, health = None, "Unknown — no recognised records"
     else:
-        health = "At Risk"
+        score = 100
+        score -= min(n_fail, 5) * 7          # failure history
+        score -= len(recurring) * 8          # systemic recurrence is the real risk signal
+        if peak_vib and peak_vib >= 7.1:     # a genuine reading at/over alarm
+            score -= 10
+        score = max(10, min(100, score))
+        if score >= 75:
+            health = "Healthy"
+        elif score >= 40:
+            health = "Watch — Degrading"
+        else:
+            health = "At Risk"
+
+    # documents that mention the asset but did not count towards the score
+    counted = {e["doc_id"] for e in events}
+    not_scored = [d for d in engine.all_docs()
+                  if d not in counted and _mentions(engine.full_text(d), equipment_id)]
 
     # --- fuse REAL-TIME operating conditions (live sensor feed) with document history ---
     from . import sensors
-    live = sensors.current_readings(equipment_id)
+    live = sensors.current_readings(equipment_id) if live_feed else None
 
     # --- narrative (LLM if available, else deterministic) ---
     narrative = _rca_narrative(engine, equipment_id, events, root_causes, recurring, peak_vib)
-    if live["alarms"]:
+    if not events:
+        narrative = (f"The health of {equipment_id} cannot be assessed: no work order, inspection, "
+                     f"near-miss or incident record about it was recognised. This does NOT mean it is healthy.")
+        if not_scored:
+            narrative += " Read these documents that mention it: " + ", ".join(not_scored[:8]) + "."
+    if live and live["alarms"]:
         narrative += (f" Live condition alert (SIMULATED demo feed, not real plant data): "
                       f"{', '.join(live['alarms'])} currently in ALARM, "
                       f"consistent with the recurring pattern above.")
@@ -165,8 +179,9 @@ def maintenance_rca(engine, equipment_id: str) -> dict:
         "root_causes": root_causes,
         "recommendations": recommendations,
         "linked_documents": doc_ids,
+        "documents_not_scored": not_scored,
         "narrative": narrative,
-        "live_conditions": live,
+        **({"live_conditions": live} if live_feed else {}),
         "vibration_trend": [{"date": d, "value": v}
                             for d, v in sorted(all_vibration, key=lambda x: (_dk(x[0]), x[1]))],
     }

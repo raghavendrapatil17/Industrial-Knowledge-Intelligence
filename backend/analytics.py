@@ -30,8 +30,9 @@ def operations_overview(engine) -> dict:
             "health_score": r["health_score"], "events": r["n_failure_events"],
             "recurring": len(r["recurring_themes"]),
         })
-    assets.sort(key=lambda a: a["health_score"])
-    at_risk = [a for a in assets if a["health_score"] < 40]
+    # unknown (None) assets go last: they are neither healthy nor ranked
+    assets.sort(key=lambda a: (a["health_score"] is None, a["health_score"] or 0))
+    at_risk = [a for a in assets if a["health_score"] is not None and a["health_score"] < 40]
 
     comp = compliance_report(engine)
     lessons = lessons_learned(engine)

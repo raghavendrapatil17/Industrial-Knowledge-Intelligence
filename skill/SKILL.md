@@ -93,6 +93,9 @@ With the user's files: `python scripts/iki_cli.py --docs /path/to/documents ask 
 3. Check `grounded` and `advisory`. If `grounded` is false, say the evidence is weak.
 4. `confidence` is a rough heuristic (source count + match strength), not a probability.
 5. For an asset history use `rca <TAG>`; combine it with `ask` for detail.
+   If `health_label` is **Unknown**, say the health cannot be assessed (it is not "healthy")
+   and read the files in `documents_not_scored`. A score is a screening heuristic from
+   recognised records, never a condition assessment of the equipment.
 6. The `live_conditions` in `rca` come from a **simulated** sensor feed. Never present
    them as real plant readings.
 7. `compliance` marks a requirement "Covered" if matching wording exists anywhere in the
