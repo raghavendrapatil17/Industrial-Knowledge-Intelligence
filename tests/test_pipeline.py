@@ -425,3 +425,51 @@ def test_csv_title_comes_from_the_file_name():
     from backend.ingestion import parse_bytes
     text = parse_bytes("inspection-vibration-log.csv", b"Date,Equipment\n2024-02-10,PUMP-204\n")
     assert "TITLE: inspection vibration log" in text
+
+
+# ---------- single-file lite mode ----------
+def _lite():
+    import importlib.util
+    path = Path(__file__).resolve().parent.parent / "scripts" / "iki_lite.py"
+    spec = importlib.util.spec_from_file_location("iki_lite", path)
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod
+
+
+def test_lite_runs_alone_on_a_managers_own_folder(tmp_path):
+    """Copy ONLY iki_lite.py elsewhere and run it on a new folder in several formats."""
+    import json, shutil, subprocess, openpyxl
+    docs = tmp_path / "PlantDocs"; (docs / "2025").mkdir(parents=True)
+    (docs / "wo.txt").write_text("DATE: 2025-03-02\nTank TK-101 leaked at the base. Corrosion found.\n", encoding="utf-8")
+    (docs / "2025" / "log.csv").write_text("Date,Equipment,Notes\n2025-01-10,TK-101,thickness low\n", encoding="utf-8")
+    wb = openpyxl.Workbook(); wb.active.append(["Date", "Equipment"]); wb.active.append(["2025-05-05", "TK-101"])
+    wb.save(docs / "register.xlsx")
+    (docs / "photo.bin").write_bytes(b"\x00\x01")
+    script = shutil.copy(Path(__file__).resolve().parent.parent / "scripts" / "iki_lite.py", tmp_path / "alone.py")
+
+    def run(*args):
+        return json.loads(subprocess.run([sys.executable, "-I", str(script), "--docs", str(docs), *args],
+                                         capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+
+    ans = run("ask", "why did TK-101 leak?")
+    assert ans["documents_read"] == 3 and ans["evidence"][0]["doc_id"] == "wo.txt"
+    assert [s["file"] for s in ans["skipped"]] == ["photo.bin"] and "confidence" not in ans
+    line = run("timeline", "tk-101")
+    assert [e["doc_id"] for e in line["events"]] == ["2025/log.csv", "wo.txt", "register.xlsx"]
+    assert run("tags")["tags"]["TK-101"] == 3
+
+
+def test_lite_on_sample_plant_and_empty_search():
+    lite = _lite()
+    docs, skipped = lite.load(Path(__file__).resolve().parent.parent / "data" / "documents")
+    assert not skipped, skipped
+    cited = [h["doc_id"] for h in lite.search(docs, "Why is PUMP-204 vibration rising?")]
+    assert "WO-2024-1187.txt" in cited or "insp-INS-2024-0210.txt" in cited
+    assert lite.search(docs, "zzzz qqqq") == []
+
+
+def test_lite_stays_small_and_standard_library_only():
+    import re
+    text = (Path(__file__).resolve().parent.parent / "scripts" / "iki_lite.py").read_text(encoding="utf-8")
+    assert len(text.encode()) < 7000                     # small enough to copy exactly
+    assert not re.search(r"^\s*(?:from|import) (?:backend|rank_bm25|networkx|numpy|openpyxl)", text, re.M)

@@ -12,19 +12,53 @@ Turns a folder of plant documents into a searchable knowledge graph and gives yo
 > tag styles (`PUMP-204`, `WO-2024-1187`, `OISD-STD-105` ...). Always verify against
 > the source documents before any safety-relevant action.
 
-## Step 0: find the skill folder and check the script exists
+## Step 0: pick the mode, and tell the user which one you are using
 
-The skill ships a Python script at `scripts/iki_cli.py`, next to this `SKILL.md`
-(together with `requirements-skill.txt`, `backend/` and `data/documents/`).
-All paths below are relative to the folder that contains this `SKILL.md`.
+Use the first mode that works. Never present one mode's output as another's.
 
-1. Look for `scripts/iki_cli.py` in that folder and confirm Python 3.10+ is available.
-2. **If the script or the folder is not available in this environment, say so plainly:**
-   "The skill's analysis script is not available here, so I cannot run it." Then stop.
-   **Do not guess, invent document contents, or fabricate citations.** You may still
-   explain what the skill does and what it needs (Python 3.10+, the packages in
-   `requirements-skill.txt`, and a folder of plant documents).
-3. If a command fails because a package is missing, run the Setup step once and retry.
+**A. Full analysis** — the skill's files are on disk as a folder (`scripts/iki_cli.py`,
+`backend/`, `requirements-skill.txt` next to this `SKILL.md`) and Python 3.10+ is
+available. Follow *Setup* and *Usage* below. If a package is missing, run Setup once
+and retry.
+
+**B. Lite search** — you only receive files as text, or the full folder cannot be run.
+Load the single file `scripts/iki_lite.py`, copy it exactly (do not edit or shorten it)
+into a short-lived temporary file, run it, and remove it afterwards. It needs only the
+Python standard library:
+
+```bash
+python <temp>/iki_lite.py --docs <folder> ask "why does TK-101 keep leaking?"
+python <temp>/iki_lite.py --docs <folder> timeline TK-101
+python <temp>/iki_lite.py --docs <folder> tags
+```
+
+Lite mode is keyword search with cited passages and a dated timeline. It has **no**
+knowledge graph, health score, compliance check, failure patterns or confidence score,
+so do not report any of those.
+
+**C. Reading only** — neither script can run. Say so plainly: "The analysis script did
+not run; this answer comes from reading the documents directly." Then answer only from
+documents you actually opened, citing each file name, with no scores.
+
+In every mode: **Do not guess, invent document contents, or fabricate citations.** If
+you cannot open any documents, say so and stop.
+
+## Testing with your own plant documents
+
+1. Put copies of the documents in one folder, for example `C:\PlantDocs`: work orders,
+   inspection and incident reports, permits, procedures, spreadsheets, emails
+   (`.txt .md .pdf .csv .xlsx .eml`).
+2. Ask the agent, for example: *"Use this skill on C:\PlantDocs and tell me why TK-101
+   keeps leaking. Cite the files."* There is no upload screen; the agent passes the
+   folder to the script with `--docs`.
+3. Check each cited file before acting on the answer.
+
+Before using real documents: the scripts search on your computer, but whatever the agent
+reads is sent to the AI provider. Get your organisation's approval first, and leave out
+personal or confidential material you are not allowed to share.
+
+`.pdf` needs the `pypdf` package. Scanned images need the optional OCR package and full
+mode. In lite mode, skipped files are listed in the output: tell the user about them.
 
 ## Setup (once)
 
@@ -88,8 +122,8 @@ The index rebuilds automatically when this file changes.
 
 ## Limits
 
-- Needs a local Python environment and the bundled script (see Step 0); without them the
-  skill cannot run.
+- Full analysis needs the skill's folder and a local Python environment (see Step 0).
+  Some agents receive the files as text only; they use lite search or reading only.
 - Rule-based extraction: unusual tag formats may be missed.
 - Retrieval is keyword (BM25) plus graph links, not semantic search.
 - Not a substitute for a qualified engineer or a formal safety/compliance review.

@@ -65,6 +65,7 @@ def main() -> None:
         (ROOT / "LICENSE", "LICENSE"),
         (ROOT / "requirements-skill.txt", "requirements-skill.txt"),
         (ROOT / "scripts" / "iki_cli.py", "scripts/iki_cli.py"),
+        (ROOT / "scripts" / "iki_lite.py", "scripts/iki_lite.py"),
         (ROOT / "skill" / "references" / "entity_patterns.example.json",
          "references/entity_patterns.example.json"),
     ]
