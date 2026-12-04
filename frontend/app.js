@@ -352,13 +352,13 @@ async function runRCA(id) {
   const body = $("#rcaBody");
   body.innerHTML = SKELETON;
   const d = await (await fetch("/api/rca/" + encodeURIComponent(id))).json();
-  const hClass = d.health_label.startsWith("Healthy") ? "Healthy" : d.health_label.startsWith("Watch") ? "Watch" : "At";
+  const hClass = d.health_label.startsWith("Healthy") ? "Healthy" : /^(Watch|Unknown)/.test(d.health_label) ? "Watch" : "At";
   const barColor = hClass === "Healthy" ? "#3fb950" : hClass === "Watch" ? "#d29922" : "#f85149";
 
   let html = `<div class="cards">
     <div class="card"><div class="k">Asset health</div><div class="v small health-${hClass}">${escapeHtml(d.health_label)}</div>
-      <div class="gauge"><span style="width:${d.health_score}%;background:${barColor}"></span></div></div>
-    <div class="card"><div class="k">Health score</div><div class="v">${d.health_score}<span style="font-size:14px;color:var(--dim)">/100</span></div></div>
+      <div class="gauge"><span style="width:${d.health_score ?? 0}%;background:${barColor}"></span></div></div>
+    <div class="card"><div class="k">Health score</div><div class="v">${d.health_score ?? "n/a"}<span style="font-size:14px;color:var(--dim)">${d.health_score == null ? "" : "/100"}</span></div></div>
     <div class="card"><div class="k">Failure events</div><div class="v">${d.n_failure_events}</div></div>
     <div class="card"><div class="k">Peak vibration</div><div class="v small">${d.peak_vibration_mm_s ? d.peak_vibration_mm_s+" mm/s" : "—"}</div></div>
   </div>`;
@@ -506,10 +506,10 @@ async function loadOverview() {
       <div><div class="t">${escapeHtml(a.type)}</div><div class="txt">${escapeHtml(a.message)}</div></div></div>`).join("") +
     (d.alerts.length?"":`<p class="dim">No open alerts.</p>`) + `</div></div>
     <div><div class="block"><h3>Asset health ranking</h3>` +
-    d.assets.map(a=>{ const c=a.health_score>=75?"#3fb950":a.health_score>=40?"#d29922":"#f85149";
+    d.assets.map(a=>{ const c=a.health_score==null?"#8b949e":a.health_score>=75?"#3fb950":a.health_score>=40?"#d29922":"#f85149";
       return `<div class="asset-row" data-asset="${escapeAttr(a.equipment)}"><span class="nm">${escapeHtml(a.equipment)}</span>
-      <span style="display:flex;align-items:center;gap:8px"><span class="mini-gauge"><span style="width:${a.health_score}%;background:${c}"></span></span>
-      <span style="font-size:12px;color:${c};font-weight:700">${a.health_score}</span></span></div>`; }).join("") +
+      <span style="display:flex;align-items:center;gap:8px"><span class="mini-gauge"><span style="width:${a.health_score ?? 0}%;background:${c}"></span></span>
+      <span style="font-size:12px;color:${c};font-weight:700">${a.health_score ?? "n/a"}</span></span></div>`; }).join("") +
     `</div></div></div>`;
 
   // audit trail — recent answered queries (auditability)
@@ -587,9 +587,9 @@ async function openAsset360(id) {
   $("#a360Type").textContent = d.type + " · " + (d.degree||0) + " links";
   let html = "";
   if (d.health) {
-    const c = d.health.score>=75?"#3fb950":d.health.score>=40?"#d29922":"#f85149";
+    const c = d.health.score==null?"#8b949e":d.health.score>=75?"#3fb950":d.health.score>=40?"#d29922":"#f85149";
     html += `<div class="cards"><div class="card"><div class="k">Health</div><div class="v small" style="color:${c}">${escapeHtml(d.health.label)}</div>
-      <div class="gauge"><span style="width:${d.health.score}%;background:${c}"></span></div></div>
+      <div class="gauge"><span style="width:${d.health.score ?? 0}%;background:${c}"></span></div></div>
       <div class="card"><div class="k">Failure events</div><div class="v">${d.health.events}</div></div></div>`;
     if ((d.health.recurring_themes||[]).length) html += `<h4>Recurring themes</h4><div class="a360-chips">${d.health.recurring_themes.map(t=>`<span class="themepill">${escapeHtml(t)}</span>`).join("")}</div>`;
     html += `<p style="margin:12px 0"><button class="btn-ghost" onclick="window.open('/api/export/rca/${encodeURIComponent(d.id)}','_blank')">⬇ Export RCA report</button></p>`;
